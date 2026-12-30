@@ -119,16 +119,21 @@ function Get-BoreExe {
 }
 
 function Find-Endpoint([string]$outF, [string]$errF) {
-  $txt = ''
+  $lines = @()
   foreach ($f in @($outF, $errF)) {
-    if (Test-Path $f) { $txt += (Get-Content $f -Raw -ErrorAction SilentlyContinue) }
+    if (Test-Path $f) {
+      $lines += (Get-Content $f -ErrorAction SilentlyContinue | Where-Object { $_ -and $_ -notmatch 'Error|Caused by|refused|Warning' })
+    }
   }
+  $txt = ($lines -join "`n")
   if (-not $txt) { return $null }
-  $m = [regex]::Match($txt, 'bore\.pub:(\d+)')
-  if ($m.Success) { return [pscustomobject]@{ Host = 'bore.pub'; Port = [int]$m.Groups[1].Value } }
-  $m = [regex]::Match($txt, 'serveo\.net:(\d+)')
-  if ($m.Success) { return [pscustomobject]@{ Host = 'serveo.net'; Port = [int]$m.Groups[1].Value } }
-  $m = [regex]::Match($txt, '([a-z0-9][a-z0-9\-]*\.lhr\.life):(\d+)')
+  $m = [regex]::Match($txt, 'listening at ([A-Za-z0-9\.\-]+):(\d+)')
+  if ($m.Success) { return [pscustomobject]@{ Host = $m.Groups[1].Value; Port = [int]$m.Groups[2].Value } }
+  $m = [regex]::Match($txt, 'Forwarding TCP connections from ([A-Za-z0-9\.\-]+):(\d+)')
+  if ($m.Success) { return [pscustomobject]@{ Host = $m.Groups[1].Value; Port = [int]$m.Groups[2].Value } }
+  $m = [regex]::Match($txt, 'tcp://([A-Za-z0-9\.\-]+):(\d+)')
+  if ($m.Success) { return [pscustomobject]@{ Host = $m.Groups[1].Value; Port = [int]$m.Groups[2].Value } }
+  $m = [regex]::Match($txt, '([A-Za-z0-9\-]+\.lhr\.life):(\d+)')
   if ($m.Success) { return [pscustomobject]@{ Host = $m.Groups[1].Value; Port = [int]$m.Groups[2].Value } }
   return $null
 }
@@ -152,6 +157,14 @@ function Start-Provider([string]$name) {
           if (Test-Path $cand) { $ssh = $cand }
         }
         $p = Start-Process -FilePath $ssh -ArgumentList '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=20', '-o', 'ServerAliveCountMax=3', '-o', 'ExitOnForwardFailure=yes', '-R', '0:localhost:3389', 'nokey@localhost.run' -RedirectStandardOutput $outF -RedirectStandardError $errF -PassThru -NoNewWindow
+      }
+      'pinggy' {
+        $ssh = 'ssh'
+        if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
+          $cand = 'C:\Windows\System32\OpenSSH\ssh.exe'
+          if (Test-Path $cand) { $ssh = $cand }
+        }
+        $p = Start-Process -FilePath $ssh -ArgumentList '-p', '443', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=20', '-o', 'ExitOnForwardFailure=yes', '-R', '0:localhost:3389', 'tcp@a.pinggy.io' -RedirectStandardOutput $outF -RedirectStandardError $errF -PassThru -NoNewWindow
       }
       'serveo' {
         $ssh = 'ssh'
@@ -194,13 +207,19 @@ function Start-Provider([string]$name) {
   return [pscustomobject]@{ Name = $name; Proc = $p; Host = $endpoint.Host; Port = $endpoint.Port; OutFile = $outF; ErrFile = $errF }
 }
 
-$providers = @('bore', 'localhost.run', 'serveo')
+$providers = @('bore', 'pinggy', 'localhost.run', 'serveo')
 
 function Connect-Tunnel {
   foreach ($prov in $providers) {
     Log "trying tunnel provider: $prov"
     $s = Start-Provider $prov
-    if ($s) { return $s }
+    if (-not $s) { continue }
+    if (Test-Tunnel $s) {
+      Log "TUNNEL-CHECK: ok ($prov)"
+      return $s
+    }
+    Log "TUNNEL-CHECK: failed for $prov, stopping it"
+    try { Stop-Process -Id $s.Proc.Id -Force -ErrorAction SilentlyContinue } catch {}
   }
   return $null
 }
@@ -220,9 +239,6 @@ if (-not $session) {
   Log "TUNNEL-FAILED: no free tunnel provider worked"
   exit 1
 }
-
-$ok = Test-Tunnel $session
-if ($ok) { Log "TUNNEL-CHECK: ok (the public address answers on port 3389)" } else { Log "TUNNEL-CHECK: failed (public address did not answer)" }
 
 Log "=================================================="
 Log "RDP-READY"
