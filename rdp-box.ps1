@@ -188,7 +188,7 @@ function Start-Provider([string]$name) {
 
   if (-not $endpoint) {
     if (-not $p.HasExited) { try { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue } catch {} }
-    Log "provider $name: no public endpoint"
+    Log "provider ${name}: no public endpoint"
     return $null
   }
   return [pscustomobject]@{ Name = $name; Proc = $p; Host = $endpoint.Host; Port = $endpoint.Port; OutFile = $outF; ErrFile = $errF }
