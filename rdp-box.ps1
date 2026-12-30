@@ -164,7 +164,11 @@ function Start-Provider([string]$name) {
           $cand = 'C:\Windows\System32\OpenSSH\ssh.exe'
           if (Test-Path $cand) { $ssh = $cand }
         }
-        $p = Start-Process -FilePath $ssh -ArgumentList '-p', '443', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=20', '-o', 'ExitOnForwardFailure=yes', '-R', '0:localhost:3389', 'tcp@a.pinggy.io' -RedirectStandardOutput $outF -RedirectStandardError $errF -PassThru -NoNewWindow
+        $key = Join-Path $work 'pinggy_key'
+        if (-not (Test-Path $key)) {
+          try { & ssh-keygen -t ed25519 -f $key -N '""' -q | Out-Null } catch { Log "ssh-keygen ERROR: $($_.Exception.Message)" }
+        }
+        $p = Start-Process -FilePath $ssh -ArgumentList '-p', '443', '-i', $key, '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=accept-new', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=20', '-o', 'ExitOnForwardFailure=yes', '-R', '0:localhost:3389', 'tcp@a.pinggy.io' -RedirectStandardOutput $outF -RedirectStandardError $errF -PassThru -NoNewWindow
       }
       'serveo' {
         $ssh = 'ssh'
