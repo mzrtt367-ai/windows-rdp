@@ -1,6 +1,7 @@
 # سيرفر ويندوز مؤقت بـRDP على جيت‌هاب.
+# لازم سيكرت اسمه RDP_PASSWORD في Settings > Secrets and variables > Actions.
 # Actions → "Windows RDP box" → Run workflow → اختار الدقايق → Run.
-# الـIP والباسورد بيتطبعوا في اللوج: RDP-HOST / RDP-PORT / RDP-USER / RDP-PASS
+# العنوان بيتطبع في اللوج: RDP-HOST / RDP-PORT ، واليوزر rdpuser.
 # المكنة بتتمسح خلاص لما الوقت يخلص أو لما تعمل Cancel للرن.
 name: Windows RDP box
 
@@ -28,4 +29,5 @@ jobs:
         shell: cmd
         env:
           DURATION: ${{ inputs.duration_minutes }}
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File rdp.ps1
+          RDP_PASSWORD: ${{ secrets.RDP_PASSWORD }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File rdp-box.ps1
