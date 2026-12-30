@@ -1,0 +1,31 @@
+# سيرفر ويندوز مؤقت بـRDP على جيت‌هاب.
+# Actions → "Windows RDP box" → Run workflow → اختار الدقايق → Run.
+# الـIP والباسورد بيتطبعوا في اللوج: RDP-HOST / RDP-PORT / RDP-USER / RDP-PASS
+# المكنة بتتمسح خلاص لما الوقت يخلص أو لما تعمل Cancel للرن.
+name: Windows RDP box
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration_minutes:
+        description: 'Minutes to keep the box alive (5-355)'
+        required: false
+        default: '60'
+
+permissions:
+  contents: read
+
+jobs:
+  rdp:
+    name: Temporary Windows RDP
+    runs-on: windows-latest
+    timeout-minutes: 360
+    steps:
+      - name: Get the script
+        uses: actions/checkout@v4
+
+      - name: Start RDP box
+        shell: cmd
+        env:
+          DURATION: ${{ inputs.duration_minutes }}
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File rdp.ps1
